@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An invalid `default_policy` also fails the sync. Upper case is accepted.
 - The protocol `any` works. `both`, which `ufw` rejects, now means `any`.
 
+- A sync waits for another one that is still running, such as the daemon's.
+  Overlapping syncs could remove each other's rules.
+
 ### Upgrading
 - The first sync removes every rule that has the configured port, protocol and
   comment, and allows an address range Cloudflare does not use. That includes

@@ -3,8 +3,12 @@
 
 """Cloudflare to UFW synchronization service."""
 
+import fcntl
 import logging
+import os
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from cloudflare_ufw_sync.cloudflare import CloudflareClient
@@ -12,6 +16,32 @@ from cloudflare_ufw_sync.config import Config
 from cloudflare_ufw_sync.ufw import UFWManager
 
 logger = logging.getLogger(__name__)
+
+# Locking this directory needs no lock file that a read-only system could refuse.
+UFW_DIRECTORY = "/etc/ufw"
+
+
+@contextmanager
+def _only_one_sync() -> Iterator[None]:
+    """Wait until no other process is syncing.
+
+    Two syncs that overlap can each delete a rule the other one relies on.
+    """
+    try:
+        directory = os.open(UFW_DIRECTORY, os.O_RDONLY)
+    except OSError as e:
+        logger.warning(f"Cannot check for another running sync: {e}")
+        yield
+        return
+    try:
+        try:
+            fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            logger.info("Waiting for another sync to finish")
+            fcntl.flock(directory, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(directory)
 
 
 def _whole_number(value: Any) -> int:
@@ -40,6 +70,10 @@ class SyncService:
 
         Raises RuntimeError when ufw refused a change, after trying all of them.
         """
+        with _only_one_sync():
+            return self._sync()
+
+    def _sync(self) -> dict[str, Any]:
         logger.info("Starting sync")
 
         ip_types = self.config.get("cloudflare", "ip_types") or ["v4", "v6"]
