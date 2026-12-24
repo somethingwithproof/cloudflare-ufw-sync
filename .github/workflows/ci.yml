@@ -22,10 +22,13 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  real-ufw:
+    name: Sync against real ufw
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
       with:
         persist-credentials: false
-    - run: echo Running Tests
+    - name: Run the integration tests in a disposable container
+      run: scripts/test-real-ufw.sh

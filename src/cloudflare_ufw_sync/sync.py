@@ -14,6 +14,11 @@ from cloudflare_ufw_sync.ufw import UFWManager
 logger = logging.getLogger(__name__)
 
 
+def _whole_number(value: Any) -> int:
+    """Read 443, "443" and 443.0, but refuse 443.5."""
+    return int(str(value).removesuffix(".0"))
+
+
 class SyncService:
     """Syncs Cloudflare IP ranges with UFW rules."""
 
@@ -25,13 +30,16 @@ class SyncService:
         self.cloudflare = CloudflareClient(api_key=api_key)
 
         self.ufw = UFWManager(
-            port=int(self.config.get("ufw", "port") or 443),
+            port=_whole_number(self.config.get("ufw", "port") or 443),
             proto=str(self.config.get("ufw", "proto") or "tcp"),
             comment=str(self.config.get("ufw", "comment") or "Cloudflare IP"),
         )
 
     def sync(self) -> dict[str, Any]:
-        """Sync Cloudflare IPs with UFW. Returns status dict."""
+        """Sync Cloudflare IPs with UFW. Returns status dict.
+
+        Raises RuntimeError when ufw refused a change, after trying all of them.
+        """
         logger.info("Starting sync")
 
         ip_types = self.config.get("cloudflare", "ip_types") or ["v4", "v6"]
@@ -40,12 +48,19 @@ class SyncService:
 
         cloudflare_ips = self.cloudflare.get_ip_ranges(ip_types)
 
+        self.ufw.errors.clear()
         policy = self.config.get("ufw", "default_policy")
         if policy:
             self.ufw.set_policy(str(policy))
 
         self.ufw.ensure_enabled()
         added, removed = self.ufw.sync_rules(cloudflare_ips)
+
+        if self.ufw.errors:
+            raise RuntimeError(
+                f"{len(self.ufw.errors)} ufw command(s) failed. "
+                f"First: {self.ufw.errors[0]}"
+            )
 
         logger.info(f"Sync done: {added} added, {removed} removed")
         return {
@@ -59,7 +74,7 @@ class SyncService:
 
     def run_daemon(self) -> None:
         """Run sync on interval until interrupted."""
-        interval = int(self.config.get("sync", "interval") or 86400)
+        interval = _whole_number(self.config.get("sync", "interval") or 86400)
         logger.info(f"Starting daemon, interval={interval}s")
 
         while True:

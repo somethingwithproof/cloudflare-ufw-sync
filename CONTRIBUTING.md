@@ -60,6 +60,9 @@ pip install -e ".[dev]"
 # Run all tests
 pytest
 
+# Run the sync against real ufw, in a throwaway Docker container
+scripts/test-real-ufw.sh
+
 # Run tests with coverage report
 pytest --cov=cloudflare_ufw_sync
 ```

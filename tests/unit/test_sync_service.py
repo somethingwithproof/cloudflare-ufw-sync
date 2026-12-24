@@ -13,22 +13,10 @@ building.
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from cloudflare_ufw_sync.config import Config
-from cloudflare_ufw_sync.sync import SyncService, get_int_value, get_str_value
-
-
-def test_type_helpers_are_defensive():
-    """Sanity-check our little conversion helpers.
-
-    These exist to make config consumption resilient to odd types or
-    environment-sourced strings. If they behave, downstream code stays calm.
-    """
-    assert get_str_value(None, default="x") == "x"
-    assert get_str_value(123) == "123"
-
-    assert get_int_value(7) == 7
-    assert get_int_value("42") == 42
-    assert get_int_value("not-an-int", default=5) == 5
+from cloudflare_ufw_sync.sync import SyncService
 
 
 @patch("cloudflare_ufw_sync.sync.UFWManager")
@@ -48,7 +36,7 @@ def test_sync_happy_path(mock_cf_client_cls, mock_ufw_cls):
     mock_cf_client_cls.return_value = mock_cf_client
 
     # Pretend UFW enables itself and applies 1 add, 0 remove
-    mock_ufw = MagicMock()
+    mock_ufw = MagicMock(errors=[])
     mock_ufw.set_policy.return_value = True
     mock_ufw.ensure_enabled.return_value = True
     mock_ufw.sync_rules.return_value = (1, 0)
@@ -81,3 +69,29 @@ def test_run_daemon_handles_keyboardinterrupt(mock_ufw_mgr, mock_sync, mock_slee
     svc = SyncService(Config())
     svc.run_daemon()
     mock_sync.assert_called()
+
+
+@patch("cloudflare_ufw_sync.sync.UFWManager")
+def test_port_written_as_a_decimal_number(mock_ufw_cls):
+    config = Config()
+    config.config["ufw"] = {"port": 8443.0}
+    SyncService(config)
+    assert mock_ufw_cls.call_args.kwargs["port"] == 8443
+
+    config.config["ufw"] = {"port": 8443.9}
+    with pytest.raises(ValueError):
+        SyncService(config)
+
+
+@patch("cloudflare_ufw_sync.sync.CloudflareClient")
+@patch("cloudflare_ufw_sync.sync.UFWManager")
+def test_sync_fails_when_ufw_refused_a_change(mock_ufw_cls, _client):
+    ufw = mock_ufw_cls.return_value
+    ufw.errors = ["left from an earlier run"]
+    ufw.sync_rules.side_effect = lambda _: ufw.errors.append("refused") or (0, 0)
+    service = SyncService(Config())
+    with pytest.raises(RuntimeError, match=r"1 ufw command.*refused"):
+        service.sync()
+
+    ufw.sync_rules.side_effect = lambda _: (0, 0)
+    assert service.sync()["status"] == "success"

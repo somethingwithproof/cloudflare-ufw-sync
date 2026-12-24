@@ -5,10 +5,16 @@
 
 import ipaddress
 import logging
+import os
 import re
 import subprocess
 
 logger = logging.getLogger(__name__)
+
+# "[ 2] 443/tcp      ALLOW IN    203.0.113.0/24      # Cloudflare IP"
+RULE = re.compile(
+    r"^\[\s*\d+\]\s+(?P<to>\S+)\s+ALLOW IN\s+(?P<source>\S+)\s+# (?P<comment>.*?)\s*$"
+)
 
 
 class UFWManager:
@@ -18,8 +24,13 @@ class UFWManager:
         self, port: int = 443, proto: str = "tcp", comment: str = "Cloudflare IP"
     ):
         self.port = port
-        self.proto = proto
-        self.comment = comment
+        # config/default.yml used to offer "both", which ufw calls "any".
+        self.proto = "any" if proto == "both" else proto
+        # ufw prints "443" for a rule that covers any protocol.
+        self.target = str(port) if self.proto == "any" else f"{port}/{proto}"
+        self.comment = comment.strip() or "Cloudflare IP"
+        # What went wrong since the caller last emptied this list.
+        self.errors: list[str] = []
         self._check_ufw_installed()
 
     def _check_ufw_installed(self) -> None:
@@ -32,11 +43,26 @@ class UFWManager:
         cmd = ["ufw", *args]
         logger.debug(f"Running: {' '.join(cmd)}")
         try:
-            result = subprocess.run(cmd, check=True, capture_output=True, text=True)
+            # ufw translates its output, so ask for the English text we parse.
+            result = subprocess.run(
+                cmd,
+                check=True,
+                capture_output=True,
+                text=True,
+                env={**os.environ, "LC_ALL": "C"},
+            )
             return True, result.stdout
         except subprocess.CalledProcessError as e:
-            logger.error(f"UFW error: {e.stderr}")
+            if "IPv6 support not enabled" in e.stderr:
+                # With IPV6=no, ufw needs no IPv6 rules.
+                logger.warning(f"Skipped, IPv6 is off in ufw: {' '.join(args)}")
+            else:
+                self._failed(f"ufw {' '.join(args)}: {e.stderr.strip()}")
             return False, e.stderr
+
+    def _failed(self, message: str) -> None:
+        logger.error(message)
+        self.errors.append(message)
 
     def get_existing_rules(self) -> dict[str, set[str]]:
         """Get existing Cloudflare rules from UFW."""
@@ -47,28 +73,25 @@ class UFWManager:
         ip_ranges: dict[str, set[str]] = {"v4": set(), "v6": set()}
 
         for line in output.splitlines():
-            if self.comment not in line:
-                continue
-
-            match = re.search(r"ALLOW\s+IN\s+(\S+)\s+from\s+(\S+)", line)
-            if not match:
-                continue
-
-            proto_port, ip_range = match.groups()
-            if f"{self.proto}/{self.port}" not in proto_port:
+            match = RULE.match(line)
+            if (
+                not match
+                or match["to"] != self.target
+                or match["comment"] != self.comment
+            ):
                 continue
 
             try:
-                ip_obj = ipaddress.ip_network(ip_range)
-                ip_type = "v6" if ip_obj.version == 6 else "v4"
-                ip_ranges[ip_type].add(ip_range)
+                network = ipaddress.ip_network(match["source"])
             except ValueError:
-                logger.warning(f"Invalid IP in UFW rule: {ip_range}")
+                logger.warning(f"Invalid IP in UFW rule: {match['source']}")
+                continue
+            ip_ranges[f"v{network.version}"].add(str(network))
 
         return ip_ranges
 
-    def add_rule(self, ip_range: str) -> bool:
-        args = [
+    def _rule(self, ip_range: str) -> list[str]:
+        return [
             "allow",
             "proto",
             self.proto,
@@ -78,59 +101,51 @@ class UFWManager:
             "any",
             "port",
             str(self.port),
-            "comment",
-            self.comment,
         ]
-        success, _ = self._run_ufw(args)
+
+    def add_rule(self, ip_range: str) -> bool:
+        success, _ = self._run_ufw([*self._rule(ip_range), "comment", self.comment])
         if success:
             logger.info(f"Added rule for {ip_range}")
         return success
 
     def delete_rule(self, ip_range: str) -> bool:
-        success, output = self._run_ufw(["status", "numbered"])
+        # Without --force, ufw waits for a confirmation, reads none, and exits 0
+        # with the rule still in place.
+        success, output = self._run_ufw(["--force", "delete", *self._rule(ip_range)])
         if not success:
             return False
-
-        rule_number = None
-        for line in output.splitlines():
-            if ip_range in line and self.comment in line:
-                match = re.match(r"\[\s*(\d+)\]", line)
-                if match:
-                    rule_number = match.group(1)
-                    break
-
-        if not rule_number:
-            logger.warning(f"Rule for {ip_range} not found")
+        if "Rule deleted" not in output:
+            self._failed(f"Rule for {ip_range} not deleted: {output.strip()}")
             return False
-
-        success, _ = self._run_ufw(["delete", rule_number])
-        if success:
-            logger.info(f"Deleted rule for {ip_range}")
-        return success
+        logger.info(f"Deleted rule for {ip_range}")
+        return True
 
     def sync_rules(self, ip_ranges: dict[str, set[str]]) -> tuple[int, int]:
-        """Sync UFW rules with Cloudflare IPs. Returns (added, removed) counts."""
+        """Sync UFW rules with Cloudflare IPs. Returns (added, removed) counts.
+
+        Outdated rules stay when a new one could not be added, so that a failed
+        sync never leaves the port closed to Cloudflare.
+        """
         existing = self.get_existing_rules()
         added = removed = 0
 
-        for ip_type, ranges in ip_ranges.items():
-            for ip_range in ranges:
-                if ip_range not in existing[ip_type] and self.add_rule(ip_range):
-                    added += 1
-
-        for ip_type, ranges in existing.items():
-            for ip_range in ranges:
-                if ip_range not in ip_ranges.get(ip_type, set()) and self.delete_rule(
-                    ip_range
-                ):
-                    removed += 1
+        for ip_type, current in existing.items():
+            wanted = ip_ranges.get(ip_type, set())
+            results = [self.add_rule(ip_range) for ip_range in wanted - current]
+            added += sum(results)
+            if not all(results):
+                logger.warning(f"Kept outdated {ip_type} rules: not all were added")
+                continue
+            removed += sum(self.delete_rule(r) for r in current - wanted)
 
         logger.info(f"Sync: {added} added, {removed} removed")
         return added, removed
 
     def set_policy(self, policy: str) -> bool:
+        policy = policy.lower()
         if policy not in ("allow", "deny", "reject"):
-            logger.error(f"Invalid policy: {policy}")
+            self._failed(f"Invalid policy: {policy}")
             return False
         success, _ = self._run_ufw(["default", policy, "incoming"])
         return success
