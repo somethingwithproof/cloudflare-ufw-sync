@@ -169,6 +169,10 @@ def test_failed_deletion_is_not_counted(run, ufw):
     assert ufw.sync_rules({"v4": set(), "v6": {"2001:db8::/32"}}) == (0, 0)
 
 
+def test_blank_comment_falls_back_to_the_default(run):
+    assert UFWManager(comment=" ").comment == "Cloudflare IP"
+
+
 @pytest.mark.parametrize("proto", ["any", "both"])
 def test_rules_for_any_protocol_are_recognized(run, proto):
     ufw = UFWManager(proto=proto, comment="Cloudflare IP ")

@@ -28,7 +28,7 @@ class UFWManager:
         self.proto = "any" if proto == "both" else proto
         # ufw prints "443" for a rule that covers any protocol.
         self.target = str(port) if self.proto == "any" else f"{port}/{proto}"
-        self.comment = comment.strip()
+        self.comment = comment.strip() or "Cloudflare IP"
         self._check_ufw_installed()
 
     def _check_ufw_installed(self) -> None:
