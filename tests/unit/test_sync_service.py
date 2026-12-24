@@ -10,6 +10,9 @@ this like checking the wiring of a control panel without powering the whole
 building.
 """
 
+import fcntl
+import os
+import threading
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -17,6 +20,14 @@ import pytest
 
 from cloudflare_ufw_sync.config import Config
 from cloudflare_ufw_sync.sync import SyncService
+
+
+@pytest.fixture(autouse=True)
+def lock_file(tmp_path, monkeypatch):
+    """Keep the tests away from the lock of a real installation."""
+    path = tmp_path / "lock"
+    monkeypatch.setattr("cloudflare_ufw_sync.sync.LOCK_FILE", str(path))
+    return path
 
 
 @patch("cloudflare_ufw_sync.sync.UFWManager")
@@ -95,3 +106,46 @@ def test_sync_fails_when_ufw_refused_a_change(mock_ufw_cls, _client):
 
     ufw.sync_rules.side_effect = lambda _: (0, 0)
     assert service.sync()["status"] == "success"
+
+
+@patch("cloudflare_ufw_sync.sync.UFWManager")
+@patch("cloudflare_ufw_sync.sync.CloudflareClient")
+def test_sync_waits_for_another_one(
+    mock_cf_client_cls, mock_ufw_cls, lock_file, monkeypatch
+):
+    """A second sync must read neither the ranges nor the rules too early."""
+    mock_cf_client_cls.return_value.get_ip_ranges.return_value = {"v4": set()}
+    mock_ufw_cls.return_value = MagicMock(errors=[])
+    mock_ufw_cls.return_value.sync_rules.return_value = (0, 0)
+    service = SyncService(Config())
+
+    service.sync()
+    assert lock_file.stat().st_mode & 0o777 == 0o600
+    service.cloudflare.get_ip_ranges.reset_mock()
+    service.ufw.sync_rules.reset_mock()
+
+    other = os.open(lock_file, os.O_RDWR)
+    fcntl.flock(other, fcntl.LOCK_EX)
+    thread = threading.Thread(target=service.sync, daemon=True)
+    thread.start()
+    thread.join(0.3)
+    assert thread.is_alive()
+    service.cloudflare.get_ip_ranges.assert_not_called()
+
+    os.close(other)
+    thread.join(5)
+    assert not thread.is_alive()
+    service.ufw.sync_rules.assert_called_once()
+
+    # The lock is free again, also after a failed sync
+    service.ufw.errors = MagicMock(__bool__=lambda _: True, __len__=lambda _: 1)
+    with pytest.raises(RuntimeError):
+        service.sync()
+    other = os.open(lock_file, os.O_RDWR)
+    fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    # A stalled sync must not block the others forever
+    monkeypatch.setattr("cloudflare_ufw_sync.sync.LOCK_TIMEOUT", 0.2)
+    with pytest.raises(RuntimeError, match="still running"):
+        service.sync()
+    os.close(other)

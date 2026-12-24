@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An invalid `default_policy` also fails the sync. Upper case is accepted.
 - The protocol `any` works. `both`, which `ufw` rejects, now means `any`.
 
+- A sync waits for another one that is still running, such as the daemon's.
+  Overlapping syncs could remove each other's rules. It fails after two minutes.
+- A request to Cloudflare that gets no answer for 30 seconds fails, so it can be
+  tried again. Before, it could stop the daemon for good.
+
 ### Upgrading
 - The first sync removes every rule that has the configured port, protocol and
   comment, and allows an address range Cloudflare does not use. That includes
