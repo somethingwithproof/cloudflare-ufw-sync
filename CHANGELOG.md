@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - If one of your rules allows exactly the same range as Cloudflare on this port,
   the tool takes it over, because `ufw` keeps only one of them.
 - A rule that allows every address is not touched, and keeps the port open.
+- A `default_policy` in upper case, such as `DENY`, was ignored before and now
+  takes effect. Before the first sync, check that a `ufw` rule allows your own
+  access, such as SSH.
 
 ## [0.1.0] - 2023-07-05
 
