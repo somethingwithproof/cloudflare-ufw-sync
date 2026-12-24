@@ -109,8 +109,14 @@ def test_sync_waits_for_another_one(mock_cf_client_cls, mock_ufw_cls, tmp_path):
     mock_ufw_cls.return_value.sync_rules.return_value = (0, 0)
     service = SyncService(Config())
 
-    with patch("cloudflare_ufw_sync.sync.UFW_DIRECTORY", str(tmp_path)):
-        other = os.open(tmp_path, os.O_RDONLY)
+    lock = tmp_path / "lock"
+    with patch("cloudflare_ufw_sync.sync.LOCK_FILE", str(lock)):
+        service.sync()
+        assert lock.stat().st_mode & 0o777 == 0o600
+        service.cloudflare.get_ip_ranges.reset_mock()
+        service.ufw.sync_rules.reset_mock()
+
+        other = os.open(lock, os.O_RDWR)
         fcntl.flock(other, fcntl.LOCK_EX)
         thread = threading.Thread(target=service.sync, daemon=True)
         thread.start()
@@ -127,6 +133,6 @@ def test_sync_waits_for_another_one(mock_cf_client_cls, mock_ufw_cls, tmp_path):
         service.ufw.errors = MagicMock(__bool__=lambda _: True, __len__=lambda _: 1)
         with pytest.raises(RuntimeError):
             service.sync()
-        other = os.open(tmp_path, os.O_RDONLY)
+        other = os.open(lock, os.O_RDWR)
         fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
         os.close(other)

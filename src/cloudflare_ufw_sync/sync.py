@@ -17,8 +17,8 @@ from cloudflare_ufw_sync.ufw import UFWManager
 
 logger = logging.getLogger(__name__)
 
-# Locking this directory needs no lock file that a read-only system could refuse.
-UFW_DIRECTORY = "/etc/ufw"
+# Only root can open this file, so other users cannot hold the lock.
+LOCK_FILE = "/etc/ufw/.cloudflare-ufw-sync.lock"
 
 
 @contextmanager
@@ -28,20 +28,20 @@ def _only_one_sync() -> Iterator[None]:
     Two syncs that overlap can each delete a rule the other one relies on.
     """
     try:
-        directory = os.open(UFW_DIRECTORY, os.O_RDONLY)
+        lock = os.open(LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o600)
     except OSError as e:
         logger.warning(f"Cannot check for another running sync: {e}")
         yield
         return
     try:
         try:
-            fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             logger.info("Waiting for another sync to finish")
-            fcntl.flock(directory, fcntl.LOCK_EX)
+            fcntl.flock(lock, fcntl.LOCK_EX)
         yield
     finally:
-        os.close(directory)
+        os.close(lock)
 
 
 def _whole_number(value: Any) -> int:
