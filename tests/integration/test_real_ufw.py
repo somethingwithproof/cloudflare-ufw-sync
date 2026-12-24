@@ -56,8 +56,8 @@ def test_sync_replaces_outdated_ranges(manager):
 
 
 def test_failed_add_keeps_the_working_rules(manager):
-    before = manager.get_existing_rules()
-    assert before["v4"] and before["v6"]
+    before = {"v4": {"203.0.113.0/24"}, "v6": {"2001:db8:1::/48"}}
+    manager.sync_rules(before)
     assert manager.sync_rules({"v4": {"garbage"}, "v6": {"garbage"}}) == (0, 0)
     assert manager.get_existing_rules() == before
 

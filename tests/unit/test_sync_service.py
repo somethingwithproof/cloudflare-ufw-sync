@@ -67,3 +67,11 @@ def test_run_daemon_handles_keyboardinterrupt(mock_ufw_mgr, mock_sync, mock_slee
     svc = SyncService(Config())
     svc.run_daemon()
     mock_sync.assert_called()
+
+
+@patch("cloudflare_ufw_sync.sync.UFWManager")
+def test_port_written_as_a_decimal_number(mock_ufw_cls):
+    config = Config()
+    config.config["ufw"] = {"port": 8443.0}
+    SyncService(config)
+    assert mock_ufw_cls.call_args.kwargs["port"] == 8443

@@ -19,12 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The protocol `any` works. `both`, which `ufw` rejects, now means `any`.
 
 ### Upgrading
-- The first sync removes every rule with the configured port, protocol and
-  comment whose source is not a current Cloudflare range. That includes rules
-  you added by hand with the same comment, and IPv6 rules when `ip_types` lists
-  only `v4`. Give your own rules a different comment. A rule of yours for the
-  same port and exactly the same range is still taken over, because `ufw` keeps
-  only one of them.
+- The first sync removes every rule that has the configured port, protocol and
+  comment, and allows an address range Cloudflare does not use. That includes
+  such rules you added by hand, and IPv6 rules when `ip_types` lists only `v4`.
+  Give your own rules a different comment.
+- If one of your rules allows exactly the same range as Cloudflare on this port,
+  the tool takes it over, because `ufw` keeps only one of them.
+- A rule that allows every address is not touched, and keeps the port open.
 
 ## [0.1.0] - 2023-07-05
 
