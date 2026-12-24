@@ -212,3 +212,8 @@ def test_ipv6_turned_off_is_not_an_error(run, ufw):
     answers(run, failure("ERROR: IPv6 support not enabled\n"))
     assert ufw.add_rule("2001:db8::/32") is False
     assert ufw.errors == []
+
+
+def test_policy_in_upper_case(run, ufw):
+    assert ufw.set_policy("DENY") is True
+    assert commands(run) == ["ufw default deny incoming"]

@@ -143,6 +143,7 @@ class UFWManager:
         return added, removed
 
     def set_policy(self, policy: str) -> bool:
+        policy = policy.lower()
         if policy not in ("allow", "deny", "reject"):
             self._failed(f"Invalid policy: {policy}")
             return False

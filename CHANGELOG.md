@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tries again after a minute. Before, both reported success, even when the
   firewall could not be enabled. With IPv6 turned off in `ufw`, IPv6 ranges are
   skipped with a warning.
+- An invalid `default_policy` also fails the sync. Upper case is accepted.
 - The protocol `any` works. `both`, which `ufw` rejects, now means `any`.
 
 ### Upgrading
