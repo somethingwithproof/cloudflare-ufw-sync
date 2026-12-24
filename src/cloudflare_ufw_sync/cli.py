@@ -157,10 +157,9 @@ def handle_status(config: Config) -> int:
     """
     try:
         # Import locally to avoid circular imports
-        from cloudflare_ufw_sync.ufw import UFWManager
+        from cloudflare_ufw_sync.sync import SyncService
 
-        ufw = UFWManager()
-        existing_rules = ufw.get_existing_rules()
+        existing_rules = SyncService(config).ufw.get_existing_rules()
         print(t("status.header"))
         print(t("status.ipv4_rules", count=len(existing_rules["v4"])))
         print(t("status.ipv6_rules", count=len(existing_rules["v6"])))

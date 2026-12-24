@@ -24,8 +24,11 @@ class UFWManager:
         self, port: int = 443, proto: str = "tcp", comment: str = "Cloudflare IP"
     ):
         self.port = port
-        self.proto = proto
-        self.comment = comment
+        # config/default.yml used to offer "both", which ufw calls "any".
+        self.proto = "any" if proto == "both" else proto
+        # ufw prints "443" for a rule that covers any protocol.
+        self.target = str(port) if self.proto == "any" else f"{port}/{proto}"
+        self.comment = comment.strip()
         self._check_ufw_installed()
 
     def _check_ufw_installed(self) -> None:
@@ -63,7 +66,7 @@ class UFWManager:
             match = RULE.match(line)
             if (
                 not match
-                or match["to"] != f"{self.port}/{self.proto}"
+                or match["to"] != self.target
                 or match["comment"] != self.comment
             ):
                 continue
@@ -109,21 +112,22 @@ class UFWManager:
         return True
 
     def sync_rules(self, ip_ranges: dict[str, set[str]]) -> tuple[int, int]:
-        """Sync UFW rules with Cloudflare IPs. Returns (added, removed) counts."""
+        """Sync UFW rules with Cloudflare IPs. Returns (added, removed) counts.
+
+        Outdated rules stay when a new one could not be added, so that a failed
+        sync never leaves the port closed to Cloudflare.
+        """
         existing = self.get_existing_rules()
         added = removed = 0
 
-        for ip_type, ranges in ip_ranges.items():
-            for ip_range in ranges:
-                if ip_range not in existing[ip_type] and self.add_rule(ip_range):
-                    added += 1
-
-        for ip_type, ranges in existing.items():
-            for ip_range in ranges:
-                if ip_range not in ip_ranges.get(ip_type, set()) and self.delete_rule(
-                    ip_range
-                ):
-                    removed += 1
+        for ip_type, current in existing.items():
+            wanted = ip_ranges.get(ip_type, set())
+            results = [self.add_rule(ip_range) for ip_range in wanted - current]
+            added += sum(results)
+            if not all(results):
+                logger.error(f"Kept outdated {ip_type} rules: adding new ones failed")
+                continue
+            removed += sum(self.delete_rule(r) for r in current - wanted)
 
         logger.info(f"Sync: {added} added, {removed} removed")
         return added, removed

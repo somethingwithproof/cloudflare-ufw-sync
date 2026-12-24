@@ -3,6 +3,7 @@
 
 """Cloudflare API client."""
 
+import ipaddress
 import logging
 
 import requests
@@ -10,6 +11,14 @@ import requests
 logger = logging.getLogger(__name__)
 
 CLOUDFLARE_IPS_URL = "https://api.cloudflare.com/client/v4/ips"
+
+
+def _networks(ranges: list[str], version: int) -> set[str]:
+    """Check the ranges and write them the way ufw prints them."""
+    networks = {ipaddress.ip_network(r, strict=False) for r in ranges}
+    if any(n.version != version or n.prefixlen == 0 for n in networks):
+        raise RuntimeError(f"Cloudflare returned unusable IPv{version} ranges")
+    return {str(n) for n in networks}
 
 
 class CloudflareClient:
@@ -39,11 +48,11 @@ class CloudflareClient:
         ip_ranges = {}
 
         if "v4" in ip_types and "ipv4_cidrs" in result:
-            ip_ranges["v4"] = set(result["ipv4_cidrs"])
+            ip_ranges["v4"] = _networks(result["ipv4_cidrs"], 4)
             logger.info(f"Found {len(ip_ranges['v4'])} IPv4 ranges")
 
         if "v6" in ip_types and "ipv6_cidrs" in result:
-            ip_ranges["v6"] = set(result["ipv6_cidrs"])
+            ip_ranges["v6"] = _networks(result["ipv6_cidrs"], 6)
             logger.info(f"Found {len(ip_ranges['v6'])} IPv6 ranges")
 
         # An incomplete answer must not look like "Cloudflare has no ranges":

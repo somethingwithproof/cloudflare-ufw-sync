@@ -157,10 +157,26 @@ def test_sync_changes_nothing_when_rules_match(run, ufw):
     )
 
 
-def test_sync_counts_only_what_worked(run, ufw):
-    answers(run, STATUS, failure(), "Could not delete non-existent rule\n")
+def test_outdated_rules_stay_when_a_new_one_cannot_be_added(run, ufw):
+    answers(run, STATUS, failure())
     wanted = {"v4": {"203.0.113.0/24"}, "v6": {"2001:db8::/32"}}
     assert ufw.sync_rules(wanted) == (0, 0)
+    assert not any("delete" in command for command in commands(run))
+
+
+def test_failed_deletion_is_not_counted(run, ufw):
+    answers(run, STATUS, "Could not delete non-existent rule\n")
+    assert ufw.sync_rules({"v4": set(), "v6": {"2001:db8::/32"}}) == (0, 0)
+
+
+@pytest.mark.parametrize("proto", ["any", "both"])
+def test_rules_for_any_protocol_are_recognized(run, proto):
+    ufw = UFWManager(proto=proto, comment="Cloudflare IP ")
+    answers(run, rule(to="443"))
+    assert ufw.get_existing_rules()["v4"] == {"203.0.113.0/24"}
+    answers(run, "Rule added\n")
+    ufw.add_rule("203.0.113.0/24")
+    assert " proto any " in commands(run)[-1]
 
 
 def test_set_policy(run, ufw):

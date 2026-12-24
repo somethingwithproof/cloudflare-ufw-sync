@@ -55,5 +55,18 @@ def test_sync_replaces_outdated_ranges(manager):
     assert "192.0.2.0/24" in status
 
 
+def test_failed_add_keeps_the_working_rules(manager):
+    before = manager.get_existing_rules()
+    assert before["v4"] and before["v6"]
+    assert manager.sync_rules({"v4": {"garbage"}, "v6": {"garbage"}}) == (0, 0)
+    assert manager.get_existing_rules() == before
+
+
+def test_rules_for_any_protocol(manager):
+    any_proto = UFWManager(port=8443, proto="any", comment="any protocol")
+    assert any_proto.sync_rules({"v4": {"198.51.100.0/24"}, "v6": set()}) == (1, 0)
+    assert any_proto.sync_rules({"v4": set(), "v6": set()}) == (0, 1)
+
+
 def test_deleting_a_missing_rule_is_reported(manager):
     assert manager.delete_rule("198.18.0.0/24") is False

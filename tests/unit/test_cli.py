@@ -90,7 +90,7 @@ def test_handle_sync_success(mock_sync_service_cls):
     mock_service.sync.assert_called_once()
 
 
-@patch("cloudflare_ufw_sync.ufw.UFWManager")
+@patch("cloudflare_ufw_sync.sync.UFWManager")
 def test_handle_status_counts_rules(mock_ufw_cls):
     """Status should show counts of v4 and v6 rules.
 
@@ -101,9 +101,12 @@ def test_handle_status_counts_rules(mock_ufw_cls):
     mock_ufw.get_existing_rules.return_value = {"v4": {"x"}, "v6": set()}
     mock_ufw_cls.return_value = mock_ufw
 
-    rc = handle_status(Config())
+    config = Config()
+    config.config["ufw"] = {"port": 8443, "proto": "udp", "comment": "CF"}
+    rc = handle_status(config)
     assert rc == 0
     mock_ufw.get_existing_rules.assert_called_once()
+    mock_ufw_cls.assert_called_once_with(port=8443, proto="udp", comment="CF")
 
 
 @patch("cloudflare_ufw_sync.cli.Path.exists", return_value=False)

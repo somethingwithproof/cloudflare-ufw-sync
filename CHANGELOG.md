@@ -9,9 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - The sync now recognizes the rules it added earlier, so ranges Cloudflare no
-  longer uses are removed from the firewall. The `status` command counts them.
+  longer uses are removed from the firewall.
+- The `status` command counts the rules, using the configured port, protocol and
+  comment.
 - A rule is only reported as deleted when `ufw` deleted it.
-- An incomplete answer from Cloudflare stops the sync instead of removing rules.
+- An incomplete or unusable answer from Cloudflare stops the sync instead of
+  removing rules, and no rule is removed when a new one could not be added.
+- The protocol `any` works. `both`, which `ufw` rejects, now means `any`.
+
+### Upgrading
+- The first sync removes every rule with the configured port, protocol and
+  comment whose source is not a current Cloudflare range. That includes rules
+  you added by hand with the same comment, and IPv6 rules when `ip_types` lists
+  only `v4`. Give your own rules a different comment.
 
 ## [0.1.0] - 2023-07-05
 

@@ -88,6 +88,31 @@ class TestCloudflareClient:
             CloudflareClient().get_ip_ranges()
 
     @patch("requests.Session.get")
+    def test_ranges_are_written_like_ufw_prints_them(self, mock_get):
+        """Otherwise the sync would add and delete the same rule."""
+        mock_get.return_value.json.return_value = {
+            "success": True,
+            "result": {
+                "ipv4_cidrs": ["192.0.2.1/24"],
+                "ipv6_cidrs": ["2001:DB8:0::/32"],
+            },
+        }
+        assert CloudflareClient().get_ip_ranges() == {
+            "v4": {"192.0.2.0/24"},
+            "v6": {"2001:db8::/32"},
+        }
+
+    @pytest.mark.parametrize("bad", ["garbage", "0.0.0.0/0", "2001:db8::/32"])
+    @patch("requests.Session.get")
+    def test_unusable_ranges_are_an_error(self, mock_get, bad):
+        mock_get.return_value.json.return_value = {
+            "success": True,
+            "result": {"ipv4_cidrs": ["192.0.2.0/24", bad]},
+        }
+        with pytest.raises((RuntimeError, ValueError)):
+            CloudflareClient().get_ip_ranges(["v4"])
+
+    @patch("requests.Session.get")
     def test_get_ip_ranges_error(self, mock_get):
         """Test handling API errors."""
         # Mock response with error
