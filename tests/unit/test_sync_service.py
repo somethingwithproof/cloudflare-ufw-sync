@@ -13,6 +13,8 @@ building.
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from cloudflare_ufw_sync.config import Config
 from cloudflare_ufw_sync.sync import SyncService
 
@@ -75,3 +77,7 @@ def test_port_written_as_a_decimal_number(mock_ufw_cls):
     config.config["ufw"] = {"port": 8443.0}
     SyncService(config)
     assert mock_ufw_cls.call_args.kwargs["port"] == 8443
+
+    config.config["ufw"] = {"port": 8443.9}
+    with pytest.raises(ValueError):
+        SyncService(config)

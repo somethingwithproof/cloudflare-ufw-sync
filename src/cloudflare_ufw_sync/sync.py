@@ -14,6 +14,11 @@ from cloudflare_ufw_sync.ufw import UFWManager
 logger = logging.getLogger(__name__)
 
 
+def _whole_number(value: Any) -> int:
+    """Read 443, "443" and 443.0, but refuse 443.5."""
+    return int(str(value).removesuffix(".0"))
+
+
 class SyncService:
     """Syncs Cloudflare IP ranges with UFW rules."""
 
@@ -25,7 +30,7 @@ class SyncService:
         self.cloudflare = CloudflareClient(api_key=api_key)
 
         self.ufw = UFWManager(
-            port=int(float(str(self.config.get("ufw", "port") or 443))),
+            port=_whole_number(self.config.get("ufw", "port") or 443),
             proto=str(self.config.get("ufw", "proto") or "tcp"),
             comment=str(self.config.get("ufw", "comment") or "Cloudflare IP"),
         )
@@ -59,7 +64,7 @@ class SyncService:
 
     def run_daemon(self) -> None:
         """Run sync on interval until interrupted."""
-        interval = int(float(str(self.config.get("sync", "interval") or 86400)))
+        interval = _whole_number(self.config.get("sync", "interval") or 86400)
         logger.info(f"Starting daemon, interval={interval}s")
 
         while True:
