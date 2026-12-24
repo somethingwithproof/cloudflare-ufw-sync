@@ -36,7 +36,10 @@ class SyncService:
         )
 
     def sync(self) -> dict[str, Any]:
-        """Sync Cloudflare IPs with UFW. Returns status dict."""
+        """Sync Cloudflare IPs with UFW. Returns status dict.
+
+        Raises RuntimeError when ufw refused a change, after trying all of them.
+        """
         logger.info("Starting sync")
 
         ip_types = self.config.get("cloudflare", "ip_types") or ["v4", "v6"]
@@ -45,12 +48,19 @@ class SyncService:
 
         cloudflare_ips = self.cloudflare.get_ip_ranges(ip_types)
 
+        self.ufw.errors.clear()
         policy = self.config.get("ufw", "default_policy")
         if policy:
             self.ufw.set_policy(str(policy))
 
         self.ufw.ensure_enabled()
         added, removed = self.ufw.sync_rules(cloudflare_ips)
+
+        if self.ufw.errors:
+            raise RuntimeError(
+                f"{len(self.ufw.errors)} ufw command(s) failed. "
+                f"First: {self.ufw.errors[0]}"
+            )
 
         logger.info(f"Sync done: {added} added, {removed} removed")
         return {

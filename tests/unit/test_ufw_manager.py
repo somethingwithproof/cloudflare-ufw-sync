@@ -198,3 +198,17 @@ def test_ensure_enabled(run, ufw):
     assert ufw.ensure_enabled() is True
     answers(run, "Status: inactive", failure())
     assert ufw.ensure_enabled() is False
+    assert len(ufw.errors) == 1
+
+
+def test_errors_are_collected(run, ufw):
+    answers(run, failure("ERROR: Bad port\n"))
+    ufw.add_rule("203.0.113.0/24")
+    assert len(ufw.errors) == 1
+    assert ufw.errors[0].endswith("ERROR: Bad port")
+
+
+def test_ipv6_turned_off_is_not_an_error(run, ufw):
+    answers(run, failure("ERROR: IPv6 support not enabled\n"))
+    assert ufw.add_rule("2001:db8::/32") is False
+    assert ufw.errors == []

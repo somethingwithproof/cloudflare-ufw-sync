@@ -36,7 +36,7 @@ def test_sync_happy_path(mock_cf_client_cls, mock_ufw_cls):
     mock_cf_client_cls.return_value = mock_cf_client
 
     # Pretend UFW enables itself and applies 1 add, 0 remove
-    mock_ufw = MagicMock()
+    mock_ufw = MagicMock(errors=[])
     mock_ufw.set_policy.return_value = True
     mock_ufw.ensure_enabled.return_value = True
     mock_ufw.sync_rules.return_value = (1, 0)
@@ -81,3 +81,17 @@ def test_port_written_as_a_decimal_number(mock_ufw_cls):
     config.config["ufw"] = {"port": 8443.9}
     with pytest.raises(ValueError):
         SyncService(config)
+
+
+@patch("cloudflare_ufw_sync.sync.CloudflareClient")
+@patch("cloudflare_ufw_sync.sync.UFWManager")
+def test_sync_fails_when_ufw_refused_a_change(mock_ufw_cls, _client):
+    ufw = mock_ufw_cls.return_value
+    ufw.errors = ["left from an earlier run"]
+    ufw.sync_rules.side_effect = lambda _: ufw.errors.append("refused") or (0, 0)
+    service = SyncService(Config())
+    with pytest.raises(RuntimeError, match=r"1 ufw command.*refused"):
+        service.sync()
+
+    ufw.sync_rules.side_effect = lambda _: (0, 0)
+    assert service.sync()["status"] == "success"

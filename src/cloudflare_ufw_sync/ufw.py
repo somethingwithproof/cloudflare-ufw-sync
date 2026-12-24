@@ -29,6 +29,8 @@ class UFWManager:
         # ufw prints "443" for a rule that covers any protocol.
         self.target = str(port) if self.proto == "any" else f"{port}/{proto}"
         self.comment = comment.strip() or "Cloudflare IP"
+        # What went wrong since the caller last emptied this list.
+        self.errors: list[str] = []
         self._check_ufw_installed()
 
     def _check_ufw_installed(self) -> None:
@@ -51,8 +53,16 @@ class UFWManager:
             )
             return True, result.stdout
         except subprocess.CalledProcessError as e:
-            logger.error(f"UFW error: {e.stderr}")
+            if "IPv6 support not enabled" in e.stderr:
+                # With IPV6=no, ufw needs no IPv6 rules.
+                logger.warning(f"Skipped, IPv6 is off in ufw: {' '.join(args)}")
+            else:
+                self._failed(f"ufw {' '.join(args)}: {e.stderr.strip()}")
             return False, e.stderr
+
+    def _failed(self, message: str) -> None:
+        logger.error(message)
+        self.errors.append(message)
 
     def get_existing_rules(self) -> dict[str, set[str]]:
         """Get existing Cloudflare rules from UFW."""
@@ -106,7 +116,7 @@ class UFWManager:
         if not success:
             return False
         if "Rule deleted" not in output:
-            logger.warning(f"Rule for {ip_range} not deleted: {output.strip()}")
+            self._failed(f"Rule for {ip_range} not deleted: {output.strip()}")
             return False
         logger.info(f"Deleted rule for {ip_range}")
         return True
@@ -125,7 +135,7 @@ class UFWManager:
             results = [self.add_rule(ip_range) for ip_range in wanted - current]
             added += sum(results)
             if not all(results):
-                logger.error(f"Kept outdated {ip_type} rules: adding new ones failed")
+                logger.warning(f"Kept outdated {ip_type} rules: not all were added")
                 continue
             removed += sum(self.delete_rule(r) for r in current - wanted)
 
@@ -134,7 +144,7 @@ class UFWManager:
 
     def set_policy(self, policy: str) -> bool:
         if policy not in ("allow", "deny", "reject"):
-            logger.error(f"Invalid policy: {policy}")
+            self._failed(f"Invalid policy: {policy}")
             return False
         success, _ = self._run_ufw(["default", policy, "incoming"])
         return success
