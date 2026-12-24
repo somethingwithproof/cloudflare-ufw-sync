@@ -14,21 +14,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 from cloudflare_ufw_sync.config import Config
-from cloudflare_ufw_sync.sync import SyncService, get_int_value, get_str_value
-
-
-def test_type_helpers_are_defensive():
-    """Sanity-check our little conversion helpers.
-
-    These exist to make config consumption resilient to odd types or
-    environment-sourced strings. If they behave, downstream code stays calm.
-    """
-    assert get_str_value(None, default="x") == "x"
-    assert get_str_value(123) == "123"
-
-    assert get_int_value(7) == 7
-    assert get_int_value("42") == 42
-    assert get_int_value("not-an-int", default=5) == 5
+from cloudflare_ufw_sync.sync import SyncService
 
 
 @patch("cloudflare_ufw_sync.sync.UFWManager")

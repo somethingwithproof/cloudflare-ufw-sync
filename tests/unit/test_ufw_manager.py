@@ -1,280 +1,180 @@
 # SPDX-FileCopyrightText: 2025-2026 Thomas Vincent <thomasvincent@gmail.com>
 # SPDX-License-Identifier: MIT
 
-"""
-Unit tests for UFWManager that focus on parsing and command wiring.
+"""Unit tests for UFWManager.
 
-We don't execute real ufw commands here. Instead, we simulate their output so
-we can verify our string parsing and decision-making in a safe, deterministic way.
+No ufw command runs here. STATUS was copied from ufw 0.36.2, so the parser is
+tested against what ufw prints. tests/integration covers the real command.
 """
 
+import subprocess
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from cloudflare_ufw_sync.ufw import UFWManager
 
+STATUS = """Status: active
 
-@patch("cloudflare_ufw_sync.ufw.subprocess.run")
-def test_get_existing_rules_parses_ipv4_and_ipv6(mock_run):
-    """Parse a realistic 'ufw status numbered' output for both IP families.
+     To                         Action      From
+     --                         ------      ----
+[ 1] 22/tcp                     ALLOW IN    Anywhere                  
+[ 2] 443/tcp                    ALLOW IN    198.51.100.0/24            # Cloudflare IP
+[ 3] 22/tcp (v6)                ALLOW IN    Anywhere (v6)             
+[10] 443/tcp                    ALLOW IN    2001:db8::/32              # Cloudflare IP
+"""  # noqa: W291
 
-    The exact output format from ufw can vary a bit between versions, but the
-    core pieces we rely on (rule number, proto/port, from IP, and comment) stay
-    recognizable. This test makes sure our regex and filters pull the right bits.
-    """
-    # Simulate successful call to 'which ufw' during UFWManager __init__
-    mock_run.side_effect = [
-        MagicMock(),  # which ufw
-        # 'ufw status numbered' output
-        MagicMock(
-            stdout="""
-[ 1] 203.0.113.0/24  ALLOW IN  tcp/443  from 203.0.113.0/24  # Cloudflare IP
-[ 2] 2001:db8::/32   ALLOW IN  tcp/443  from 2001:db8::/32   # Cloudflare IP
-[ 3] 10.0.0.0/8      ALLOW IN  tcp/22   from 10.0.0.0/8      # not ours
-"""
-        ),
+
+def rule(to="443/tcp", action="ALLOW IN", source="203.0.113.0/24", comment=None):
+    comment = "Cloudflare IP" if comment is None else comment
+    return f"[ 1] {to:<26} {action:<11} {source:<26} # {comment}\n"
+
+
+@pytest.fixture
+def run():
+    """Replace subprocess.run, and let the check for ufw itself succeed."""
+    with patch("cloudflare_ufw_sync.ufw.subprocess.run") as mock:
+        mock.return_value = MagicMock(stdout="")
+        yield mock
+
+
+@pytest.fixture
+def ufw(run):
+    manager = UFWManager()
+    run.reset_mock()
+    return manager
+
+
+def answers(run, *outputs):
+    """Give each ufw call its output; an exception is raised instead."""
+    run.side_effect = [
+        o if isinstance(o, Exception) else MagicMock(stdout=o) for o in outputs
     ]
 
-    ufw = UFWManager(port=443, proto="tcp", comment="Cloudflare IP")
-    rules = ufw.get_existing_rules()
 
-    assert "203.0.113.0/24" in rules["v4"]
-    assert "2001:db8::/32" in rules["v6"]
-    # The SSH rule isn't ours (wrong comment/port) and should be ignored
-    assert "10.0.0.0/8" not in rules["v4"]
+def failure(message="ERROR: You need to be root to run this script"):
+    return subprocess.CalledProcessError(1, "ufw", stderr=message)
 
 
-@patch("cloudflare_ufw_sync.ufw.subprocess.run")
-def test_add_and_delete_rule_happy_path(mock_run):
-    """Verify we construct and sequence ufw commands correctly.
-
-    We first pretend to discover a rule number, then ensure we send the
-    right 'delete <number>' follow-up. The actual shell calls are mocked.
-    """
-    # Call order:
-    # 1. which ufw
-    # 2. ufw allow proto tcp from 203.0.113.0/24 ...
-    mock_run.side_effect = [
-        MagicMock(),  # which ufw
-        MagicMock(stdout="Rule added"),  # allow
-    ]
-    ufw = UFWManager()
-    assert ufw.add_rule("203.0.113.0/24") is True
-
-    # Now test deletion path (status -> delete)
-    mock_run.side_effect = [
-        MagicMock(),  # which ufw for new instance
-        MagicMock(
-            stdout="""
-[ 7] 203.0.113.0/24  ALLOW IN  tcp/443  from 203.0.113.0/24  # Cloudflare IP
-"""
-        ),
-        MagicMock(stdout="Rule deleted"),  # delete 7
-    ]
-    ufw = UFWManager()
-    assert ufw.delete_rule("203.0.113.0/24") is True
+def commands(run):
+    return [" ".join(call.args[0]) for call in run.call_args_list]
 
 
-@patch("cloudflare_ufw_sync.ufw.subprocess.run")
-def test_set_policy_validation(mock_run):
-    """Reject bad policies and accept known-good ones.
-
-    This is a tiny guardrail but it prevents accidental typos from making it to
-    the shell. Lower risk, happier future you.
-    """
-    mock_run.side_effect = [MagicMock(), MagicMock(stdout="ok")]
-    ufw = UFWManager()
-    assert ufw.set_policy("allow") is True
-    assert ufw.set_policy("nope") is False
+def test_missing_ufw_is_reported(run):
+    run.side_effect = subprocess.CalledProcessError(1, "which")
+    with pytest.raises(RuntimeError, match="not installed"):
+        UFWManager()
 
 
-@patch("cloudflare_ufw_sync.ufw.subprocess.run")
-def test_ensure_enabled_active_short_circuits(mock_run):
-    """When UFW is already active, we don't try to enable it again."""
-    # which ufw, then status verbose returns active
-    mock_run.side_effect = [
-        MagicMock(),
-        MagicMock(stdout="Status: active"),
-    ]
-    ufw = UFWManager()
-    assert ufw.ensure_enabled() is True
+def test_existing_rules_are_read_from_real_output(run, ufw):
+    answers(run, STATUS)
+    assert ufw.get_existing_rules() == {
+        "v4": {"198.51.100.0/24"},
+        "v6": {"2001:db8::/32"},
+    }
 
 
-@patch("cloudflare_ufw_sync.ufw.subprocess.run")
-def test_ensure_enabled_enables_when_inactive(mock_run):
-    """If UFW is inactive, we call '--force enable' and return its result."""
-    # which ufw, status verbose inactive, then enable ok
-    mock_run.side_effect = [
-        MagicMock(),
-        MagicMock(stdout="Status: inactive"),
-        MagicMock(stdout="enabled"),
-    ]
-    ufw = UFWManager()
-    assert ufw.ensure_enabled() is True
-
-
-@patch("cloudflare_ufw_sync.ufw.subprocess.run")
-def test_get_existing_rules_ignores_malformed_lines(mock_run):
-    """A weird line shouldn't crash parsing; we just skip it politely."""
-    mock_run.side_effect = [
-        MagicMock(),
-        MagicMock(
-            stdout="""
-[ 1] nonsense without expected tokens
-[ 2] 2001:db8::/32   ALLOW IN  tcp/443  from 2001:db8::/32   # Cloudflare IP
-"""
-        ),
-    ]
-    ufw = UFWManager()
-    rules = ufw.get_existing_rules()
-    assert "2001:db8::/32" in rules["v6"]
-
-
-@patch("cloudflare_ufw_sync.ufw.subprocess.run")
 @pytest.mark.parametrize(
-    "mismatched_line,expected_keep",
+    "line",
     [
-        (
-            "[ 1] ***********/24  ALLOW IN  tcp/80  from ***********/24  "
-            "# Cloudflare IP",
-            True,
-        ),
-        (
-            "[ 1] ***********/24  ALLOW IN  udp/443 from ***********/24  "
-            "# Cloudflare IP",
-            True,
-        ),
+        rule(to="80/tcp"),
+        rule(to="443/udp"),
+        rule(to="8443/tcp"),
+        rule(action="DENY IN"),
+        rule(action="ALLOW OUT"),
+        rule(comment="Cloudflare IP (staging)"),
+        rule(comment="not a Cloudflare IP"),
+        rule(source="Anywhere"),
+        "[ 1] 443/tcp                    ALLOW IN    203.0.113.0/24\n",
+        "[ 1] nonsense # Cloudflare IP\n",
     ],
 )
-def test_get_existing_rules_mismatch_filters(mock_run, mismatched_line, expected_keep):
-    """Rules with mismatched proto/port should be ignored."""
-    mock_run.side_effect = [
-        MagicMock(),
-        MagicMock(
-            stdout=f"""
-{mismatched_line}
-[ 2] 2001:db8::/32   ALLOW IN  tcp/443 from 2001:db8::/32   # Cloudflare IP
-"""
-        ),
+def test_rules_we_do_not_manage_are_ignored(run, ufw, line):
+    answers(run, line)
+    assert ufw.get_existing_rules() == {"v4": set(), "v6": set()}
+
+
+def test_unreadable_status_gives_no_rules(run, ufw):
+    answers(run, failure())
+    assert ufw.get_existing_rules() == {"v4": set(), "v6": set()}
+
+
+def test_ufw_is_asked_for_untranslated_output(run, ufw):
+    answers(run, STATUS)
+    ufw.get_existing_rules()
+    assert run.call_args.kwargs["env"]["LC_ALL"] == "C"
+
+
+def test_add_rule(run, ufw):
+    answers(run, "Rule added\n")
+    assert ufw.add_rule("203.0.113.0/24") is True
+    assert commands(run) == [
+        "ufw allow proto tcp from 203.0.113.0/24 to any port 443 comment Cloudflare IP"
     ]
-    ufw = UFWManager(port=443, proto="tcp", comment="Cloudflare IP")
-    rules = ufw.get_existing_rules()
-    # The mismatched v4 line should be filtered, the matching v6 retained
-    assert "***********/24" not in rules["v4"]
-    assert "2001:db8::/32" in rules["v6"]
 
 
-@patch("cloudflare_ufw_sync.ufw.subprocess.run")
-def test_get_existing_rules_skips_invalid_cidr(mock_run):
-    """Lines with invalid CIDR should be warned about and skipped."""
-    mock_run.side_effect = [
-        MagicMock(),
-        MagicMock(
-            stdout="""
-[ 1] badcidr             ALLOW IN  tcp/443 from badcidr            # Cloudflare IP
-[ 2] 203.0.113.0/24      ALLOW IN  tcp/443 from 203.0.113.0/24     # Cloudflare IP
-"""
-        ),
+def test_add_rule_failure(run, ufw):
+    answers(run, failure())
+    assert ufw.add_rule("203.0.113.0/24") is False
+
+
+def test_delete_rule_names_the_exact_rule(run, ufw):
+    answers(run, "Rule deleted\n")
+    assert ufw.delete_rule("203.0.113.0/24") is True
+    assert commands(run) == [
+        "ufw --force delete allow proto tcp from 203.0.113.0/24 to any port 443"
     ]
-    ufw = UFWManager()
-    rules = ufw.get_existing_rules()
-    assert "203.0.113.0/24" in rules["v4"]
-    # badcidr should not be present
-    assert "badcidr" not in rules["v4"]
 
 
-@patch("cloudflare_ufw_sync.ufw.subprocess.run")
-def test_delete_rule_found_but_delete_fails(mock_run, monkeypatch):
-    """If we find a rule number but delete fails, return False."""
-    # which ufw ok
-    mock_run.return_value = MagicMock()
-    ufw = UFWManager()
-    seq = iter(
-        [
-            (
-                True,
-                "\n[ 7] ***********/24  ALLOW IN  tcp/443  from ***********/24  "
-                "# Cloudflare IP\n",
-            ),  # status numbered
-            (False, "delete failed"),  # delete 7
-        ]
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "Could not delete non-existent rule\n",
+        "Proceed with operation (y|n)? Aborted\n",
+        failure(),
+    ],
+)
+def test_delete_rule_reports_a_rule_that_stays(run, ufw, answer):
+    answers(run, answer)
+    assert ufw.delete_rule("203.0.113.0/24") is False
+
+
+def test_sync_adds_new_ranges_and_removes_old_ones(run, ufw):
+    answers(run, STATUS, "Rule added\n", "Rule deleted\n")
+    wanted = {"v4": {"203.0.113.0/24"}, "v6": {"2001:db8::/32"}}
+    assert ufw.sync_rules(wanted) == (1, 1)
+    status, add, delete = commands(run)
+    assert status == "ufw status numbered"
+    assert "203.0.113.0/24" in add
+    assert "delete" in delete and "198.51.100.0/24" in delete
+
+
+def test_sync_changes_nothing_when_rules_match(run, ufw):
+    answers(run, STATUS)
+    assert ufw.sync_rules({"v4": {"198.51.100.0/24"}, "v6": {"2001:db8::/32"}}) == (
+        0,
+        0,
     )
-    monkeypatch.setattr(ufw, "_run_ufw_command", lambda args: next(seq))
-    assert ufw.delete_rule("***********/24") is False
 
 
-@patch("cloudflare_ufw_sync.ufw.subprocess.run")
-def test_delete_rule_not_found_returns_false(mock_run):
-    """If we can't find a rule number, we fail gracefully and return False."""
-    mock_run.side_effect = [
-        MagicMock(),
-        MagicMock(
-            stdout="""
-[ 1] some other thing # Cloudflare IP
-"""
-        ),
-    ]
-    ufw = UFWManager()
-    assert ufw.delete_rule("***********/24") is False
+def test_sync_counts_only_what_worked(run, ufw):
+    answers(run, STATUS, failure(), "Could not delete non-existent rule\n")
+    wanted = {"v4": {"203.0.113.0/24"}, "v6": {"2001:db8::/32"}}
+    assert ufw.sync_rules(wanted) == (0, 0)
 
 
-@patch("cloudflare_ufw_sync.ufw.subprocess.run")
-def test_get_existing_rules_status_failure(mock_run, monkeypatch):
-    """If 'ufw status' fails, we return empty sets and don't crash."""
-    # which ufw succeeds, then our _run_ufw_command returns failure
-    mock_run.return_value = MagicMock()
-    m = UFWManager
-    # Patch the instance method to simulate a failure tuple
-    monkeypatch.setattr(m, "_run_ufw_command", lambda self, args: (False, "boom"))
-    ufw = UFWManager()
-    rules = ufw.get_existing_rules()
-    assert rules == {"v4": set(), "v6": set()}
-
-
-@patch("cloudflare_ufw_sync.ufw.subprocess.run")
-def test_add_rule_failure(mock_run, monkeypatch):
-    """If adding a rule fails, we report False (and log)."""
-    # which ufw ok
-    mock_run.return_value = MagicMock()
-    ufw = UFWManager()
-    monkeypatch.setattr(ufw, "_run_ufw_command", lambda args: (False, "nope"))
-    assert ufw.add_rule("***********/24") is False
-
-
-@patch("cloudflare_ufw_sync.ufw.subprocess.run")
-def test_delete_rule_status_failure(mock_run, monkeypatch):
-    """If the numbered status fails, delete_rule returns False right away."""
-    # which ufw ok
-    mock_run.return_value = MagicMock()
-    ufw = UFWManager()
-    # First call is status numbered -> fail
-    calls = iter([(False, "err")])
-    monkeypatch.setattr(ufw, "_run_ufw_command", lambda args: next(calls))
-    assert ufw.delete_rule("***********/24") is False
-
-
-@patch("cloudflare_ufw_sync.ufw.subprocess.run")
-def test_set_policy_command_failure(mock_run, monkeypatch):
-    """Even with a valid policy, a command failure should return False."""
-    # which ufw ok
-    mock_run.return_value = MagicMock()
-    ufw = UFWManager()
-    monkeypatch.setattr(ufw, "_run_ufw_command", lambda args: (False, "err"))
+def test_set_policy(run, ufw):
+    answers(run, "ok", failure())
+    assert ufw.set_policy("deny") is True
     assert ufw.set_policy("deny") is False
+    assert ufw.set_policy("nope") is False
+    assert commands(run) == ["ufw default deny incoming"] * 2
 
 
-@patch("cloudflare_ufw_sync.ufw.subprocess.run")
-def test_ensure_enabled_enable_failure(mock_run, monkeypatch):
-    """Inactive -> enable fails -> returns False."""
-    # which ufw ok
-    mock_run.return_value = MagicMock()
-    ufw = UFWManager()
-    seq = iter(
-        [
-            (True, "Status: inactive"),  # status verbose
-            (False, "enable failed"),  # --force enable
-        ]
-    )
-    monkeypatch.setattr(ufw, "_run_ufw_command", lambda args: next(seq))
+def test_ensure_enabled(run, ufw):
+    answers(run, "Status: active")
+    assert ufw.ensure_enabled() is True
+    answers(run, "Status: inactive", "enabled")
+    assert ufw.ensure_enabled() is True
+    answers(run, "Status: inactive", failure())
     assert ufw.ensure_enabled() is False

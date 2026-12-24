@@ -46,4 +46,10 @@ class CloudflareClient:
             ip_ranges["v6"] = set(result["ipv6_cidrs"])
             logger.info(f"Found {len(ip_ranges['v6'])} IPv6 ranges")
 
+        # An incomplete answer must not look like "Cloudflare has no ranges":
+        # the sync would then delete every rule it manages.
+        for ip_type in ip_types:
+            if not ip_ranges.get(ip_type):
+                raise RuntimeError(f"Cloudflare returned no {ip_type} ranges")
+
         return ip_ranges

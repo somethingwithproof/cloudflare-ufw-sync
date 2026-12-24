@@ -5,10 +5,16 @@
 
 import ipaddress
 import logging
+import os
 import re
 import subprocess
 
 logger = logging.getLogger(__name__)
+
+# "[ 2] 443/tcp      ALLOW IN    203.0.113.0/24      # Cloudflare IP"
+RULE = re.compile(
+    r"^\[\s*\d+\]\s+(?P<to>\S+)\s+ALLOW IN\s+(?P<source>\S+)\s+# (?P<comment>.*?)\s*$"
+)
 
 
 class UFWManager:
@@ -32,7 +38,14 @@ class UFWManager:
         cmd = ["ufw", *args]
         logger.debug(f"Running: {' '.join(cmd)}")
         try:
-            result = subprocess.run(cmd, check=True, capture_output=True, text=True)
+            # ufw translates its output, so ask for the English text we parse.
+            result = subprocess.run(
+                cmd,
+                check=True,
+                capture_output=True,
+                text=True,
+                env={**os.environ, "LC_ALL": "C"},
+            )
             return True, result.stdout
         except subprocess.CalledProcessError as e:
             logger.error(f"UFW error: {e.stderr}")
@@ -47,28 +60,25 @@ class UFWManager:
         ip_ranges: dict[str, set[str]] = {"v4": set(), "v6": set()}
 
         for line in output.splitlines():
-            if self.comment not in line:
-                continue
-
-            match = re.search(r"ALLOW\s+IN\s+(\S+)\s+from\s+(\S+)", line)
-            if not match:
-                continue
-
-            proto_port, ip_range = match.groups()
-            if f"{self.proto}/{self.port}" not in proto_port:
+            match = RULE.match(line)
+            if (
+                not match
+                or match["to"] != f"{self.port}/{self.proto}"
+                or match["comment"] != self.comment
+            ):
                 continue
 
             try:
-                ip_obj = ipaddress.ip_network(ip_range)
-                ip_type = "v6" if ip_obj.version == 6 else "v4"
-                ip_ranges[ip_type].add(ip_range)
+                network = ipaddress.ip_network(match["source"])
             except ValueError:
-                logger.warning(f"Invalid IP in UFW rule: {ip_range}")
+                logger.warning(f"Invalid IP in UFW rule: {match['source']}")
+                continue
+            ip_ranges[f"v{network.version}"].add(str(network))
 
         return ip_ranges
 
-    def add_rule(self, ip_range: str) -> bool:
-        args = [
+    def _rule(self, ip_range: str) -> list[str]:
+        return [
             "allow",
             "proto",
             self.proto,
@@ -78,35 +88,25 @@ class UFWManager:
             "any",
             "port",
             str(self.port),
-            "comment",
-            self.comment,
         ]
-        success, _ = self._run_ufw(args)
+
+    def add_rule(self, ip_range: str) -> bool:
+        success, _ = self._run_ufw([*self._rule(ip_range), "comment", self.comment])
         if success:
             logger.info(f"Added rule for {ip_range}")
         return success
 
     def delete_rule(self, ip_range: str) -> bool:
-        success, output = self._run_ufw(["status", "numbered"])
+        # Without --force, ufw waits for a confirmation, reads none, and exits 0
+        # with the rule still in place.
+        success, output = self._run_ufw(["--force", "delete", *self._rule(ip_range)])
         if not success:
             return False
-
-        rule_number = None
-        for line in output.splitlines():
-            if ip_range in line and self.comment in line:
-                match = re.match(r"\[\s*(\d+)\]", line)
-                if match:
-                    rule_number = match.group(1)
-                    break
-
-        if not rule_number:
-            logger.warning(f"Rule for {ip_range} not found")
+        if "Rule deleted" not in output:
+            logger.warning(f"Rule for {ip_range} not deleted: {output.strip()}")
             return False
-
-        success, _ = self._run_ufw(["delete", rule_number])
-        if success:
-            logger.info(f"Deleted rule for {ip_range}")
-        return success
+        logger.info(f"Deleted rule for {ip_range}")
+        return True
 
     def sync_rules(self, ip_ranges: dict[str, set[str]]) -> tuple[int, int]:
         """Sync UFW rules with Cloudflare IPs. Returns (added, removed) counts."""

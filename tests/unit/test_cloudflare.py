@@ -19,10 +19,9 @@ class TestCloudflareClient:
     def test_init(self):
         """Test initialization."""
         client = CloudflareClient()
-        assert client.api_key is None
+        assert "Authorization" not in client.session.headers
 
         client = CloudflareClient("test-key")
-        assert client.api_key == "test-key"
         assert client.session.headers.get("Authorization") == "Bearer test-key"
 
     @patch("requests.Session.get")
@@ -72,6 +71,21 @@ class TestCloudflareClient:
         assert "v4" in result
         assert "v6" not in result
         assert result["v4"] == {"192.0.2.0/24", "198.51.100.0/24"}
+
+    @pytest.mark.parametrize(
+        "result",
+        [
+            {},
+            {"ipv4_cidrs": ["192.0.2.0/24"]},
+            {"ipv4_cidrs": [], "ipv6_cidrs": ["2001:db8::/32"]},
+        ],
+    )
+    @patch("requests.Session.get")
+    def test_incomplete_answer_is_an_error(self, mock_get, result):
+        """A missing or empty list would make the sync delete good rules."""
+        mock_get.return_value.json.return_value = {"success": True, "result": result}
+        with pytest.raises(RuntimeError, match=r"returned no v[46] ranges"):
+            CloudflareClient().get_ip_ranges()
 
     @patch("requests.Session.get")
     def test_get_ip_ranges_error(self, mock_get):

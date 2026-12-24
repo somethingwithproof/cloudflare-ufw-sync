@@ -25,7 +25,7 @@ class SyncService:
         self.cloudflare = CloudflareClient(api_key=api_key)
 
         self.ufw = UFWManager(
-            port=int(self.config.get("ufw", "port") or 443),
+            port=int(str(self.config.get("ufw", "port") or 443)),
             proto=str(self.config.get("ufw", "proto") or "tcp"),
             comment=str(self.config.get("ufw", "comment") or "Cloudflare IP"),
         )
@@ -59,7 +59,7 @@ class SyncService:
 
     def run_daemon(self) -> None:
         """Run sync on interval until interrupted."""
-        interval = int(self.config.get("sync", "interval") or 86400)
+        interval = int(str(self.config.get("sync", "interval") or 86400))
         logger.info(f"Starting daemon, interval={interval}s")
 
         while True:
