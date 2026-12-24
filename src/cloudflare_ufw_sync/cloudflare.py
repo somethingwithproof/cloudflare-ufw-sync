@@ -36,7 +36,7 @@ class CloudflareClient:
 
         logger.info(f"Fetching Cloudflare IP ranges for: {ip_types}")
 
-        response = self.session.get(CLOUDFLARE_IPS_URL)
+        response = self.session.get(CLOUDFLARE_IPS_URL, timeout=30)
         response.raise_for_status()
         data = response.json()
 
