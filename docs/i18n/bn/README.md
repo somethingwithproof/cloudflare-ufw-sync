@@ -77,7 +77,7 @@ sudo cloudflare-ufw-sync sync
 sudo cloudflare-ufw-sync daemon
 
 # View current status
-cloudflare-ufw-sync status
+sudo cloudflare-ufw-sync status
 ```
 
 ### সার্ভিস হিসেবে
@@ -97,7 +97,7 @@ sudo systemctl start cloudflare-ufw-sync
 CLI সাহায্য, স্ট্যাটাস সারাংশ এবং অপারেশনাল বার্তাগুলো কোনো অতিরিক্ত ডিপেন্ডেন্সি ছাড়াই ৪৫টি লোকেল (`en`, `de`, `es`, `fr`, `it`, `pt-BR`, `nl`, `ru`, `uk`, `ja`, `ko`, `zh-CN`, `zh-TW`, `ar`, `hi`, `pl`, `tr`, `sv`, `vi`, `id`, `af-ZA`, `am-ET`, `ar-EG`, `ar-MA`, `fr-MA`, `fr-SN`, `ha-NG`, `ig-NG`, `mg-MG`, `rw-RW`, `so-SO`, `sw-KE`, `xh-ZA`, `yo-NG`, `zu-ZA`, `bn`, `fa`, `he`, `mr`, `ta`, `te`, `th`, `ur`, `ms`, `fil`) সমর্থন করে। লোকেল নির্ধারণে প্রথমে `--lang`, তারপর `LC_ALL`, `LC_MESSAGES` এবং `LANG` পরীক্ষা করা হয়, এবং না পাওয়া গেলে `en`-এ ফিরে যায়।
 
 ```bash
-cloudflare-ufw-sync --lang de status
+sudo cloudflare-ufw-sync --lang de status
 LANG=fr_FR.UTF-8 cloudflare-ufw-sync --help
 ```
 

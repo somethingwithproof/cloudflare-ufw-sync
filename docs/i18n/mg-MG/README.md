@@ -77,7 +77,7 @@ sudo cloudflare-ufw-sync sync
 sudo cloudflare-ufw-sync daemon
 
 # View current status
-cloudflare-ufw-sync status
+sudo cloudflare-ufw-sync status
 ```
 
 ### Amin'ny maha-tolotra (service) azy
@@ -94,10 +94,10 @@ sudo systemctl start cloudflare-ufw-sync
 
 ## Fiteny sy faritra
 
-Ny fanampiana CLI, ny famintinana sata, ary ny hafatra fampandehanana dia manohana fiteny sy faritra 45 (`en`, `de`, `es`, `fr`, `it`, `pt-BR`, `nl`, `ru`, `uk`, `ja`, `ko`, `zh-CN`, `zh-TW`, `ar`, `hi`, `pl`, `tr`, `sv`, `vi`, `id`, `af-ZA`, `am-ET`, `ar-EG`, `ar-MA`, `fr-MA`, `fr-SN`, `ha-NG`, `ig-NG`, `mg-MG`, `rw-RW`, `so-SO`, `sw-KE`, `xh-ZA`, `yo-NG`, `zu-ZA`, `bn`, `fa`, `he`, `mr`, `ta`, `te`, `th`, `ur`, `ms`, `fil`) tsy misy fiankinan-doha fanampiny. Ny famaritana ny fiteny dia manamarina ny `--lang`, avy eo `LC_ALL`, `LC_MESSAGES`, ary `LANG`, ary miverina amin'ny `en`.
+Ny fanampiana CLI, ny famintinana sata, ary ny hafatra fampandehanana dia manohana fiteny sy faritra 48 (`en`, `de`, `es`, `fr`, `it`, `pt-BR`, `nl`, `ru`, `uk`, `ja`, `ko`, `zh-CN`, `zh-TW`, `ar`, `hi`, `pl`, `tr`, `sv`, `vi`, `id`, `af-ZA`, `am-ET`, `ar-EG`, `ar-MA`, `fr-MA`, `fr-SN`, `ha-NG`, `ig-NG`, `mg-MG`, `rw-RW`, `so-SO`, `sw-KE`, `xh-ZA`, `yo-NG`, `zu-ZA`, `bn`, `fa`, `he`, `mr`, `ta`, `te`, `th`, `ur`, `ms`, `fil`, `bs`, `hr`, `sr`) tsy misy fiankinan-doha fanampiny. Ny famaritana ny fiteny dia manamarina ny `--lang`, avy eo `LC_ALL`, `LC_MESSAGES`, ary `LANG`, ary miverina amin'ny `en`.
 
 ```bash
-cloudflare-ufw-sync --lang de status
+sudo cloudflare-ufw-sync --lang de status
 LANG=fr_FR.UTF-8 cloudflare-ufw-sync --help
 ```
 

@@ -77,7 +77,7 @@ sudo cloudflare-ufw-sync sync
 sudo cloudflare-ufw-sync daemon
 
 # View current status
-cloudflare-ufw-sync status
+sudo cloudflare-ufw-sync status
 ```
 
 ### به‌عنوان سرویس
@@ -97,7 +97,7 @@ sudo systemctl start cloudflare-ufw-sync
 راهنمای خط فرمان، خلاصه وضعیت‌ها و پیام‌های عملیاتی از ۴۵ زبان و منطقه (`en`, `de`, `es`, `fr`, `it`, `pt-BR`, `nl`, `ru`, `uk`, `ja`, `ko`, `zh-CN`, `zh-TW`, `ar`, `hi`, `pl`, `tr`, `sv`, `vi`, `id`, `af-ZA`, `am-ET`, `ar-EG`, `ar-MA`, `fr-MA`, `fr-SN`, `ha-NG`, `ig-NG`, `mg-MG`, `rw-RW`, `so-SO`, `sw-KE`, `xh-ZA`, `yo-NG`, `zu-ZA`, `bn`, `fa`, `he`, `mr`, `ta`, `te`, `th`, `ur`, `ms`, `fil`) بدون نیاز به وابستگی اضافه پشتیبانی می‌کنند. تشخیص زبان ابتدا `--lang` و سپس `LC_ALL`، `LC_MESSAGES` و `LANG` را بررسی می‌کند و در نهایت به `en` بازمی‌گردد.
 
 ```bash
-cloudflare-ufw-sync --lang de status
+sudo cloudflare-ufw-sync --lang de status
 LANG=fr_FR.UTF-8 cloudflare-ufw-sync --help
 ```
 

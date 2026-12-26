@@ -77,7 +77,7 @@ sudo cloudflare-ufw-sync sync
 sudo cloudflare-ufw-sync daemon
 
 # View current status
-cloudflare-ufw-sync status
+sudo cloudflare-ufw-sync status
 ```
 
 ### كخدمة (Service)
@@ -94,10 +94,10 @@ sudo systemctl start cloudflare-ufw-sync
 
 ## الترجمة واللغات (Localization)
 
-مساعدة سطر الأوامر، ملخصات الحالة، ورسائل التشغيل بتدعم 45 لغة ومحلية (`en`, `de`, `es`, `fr`, `it`, `pt-BR`, `nl`, `ru`, `uk`, `ja`, `ko`, `zh-CN`, `zh-TW`, `ar`, `hi`, `pl`, `tr`, `sv`, `vi`, `id`, `af-ZA`, `am-ET`, `ar-EG`, `ar-MA`, `fr-MA`, `fr-SN`, `ha-NG`, `ig-NG`, `mg-MG`, `rw-RW`, `so-SO`, `sw-KE`, `xh-ZA`, `yo-NG`, `zu-ZA`, `bn`, `fa`, `he`, `mr`, `ta`, `te`, `th`, `ur`, `ms`, `fil`) من غير أي اعتماديات إضافية. تحديد اللغة بيدور الأول في `--lang`، بعد كده `LC_ALL` و`LC_MESSAGES` و`LANG`، وبيرجع لـ `en` لو مفيش.
+مساعدة سطر الأوامر، ملخصات الحالة، ورسائل التشغيل بتدعم 48 لغة ومحلية (`en`, `de`, `es`, `fr`, `it`, `pt-BR`, `nl`, `ru`, `uk`, `ja`, `ko`, `zh-CN`, `zh-TW`, `ar`, `hi`, `pl`, `tr`, `sv`, `vi`, `id`, `af-ZA`, `am-ET`, `ar-EG`, `ar-MA`, `fr-MA`, `fr-SN`, `ha-NG`, `ig-NG`, `mg-MG`, `rw-RW`, `so-SO`, `sw-KE`, `xh-ZA`, `yo-NG`, `zu-ZA`, `bn`, `fa`, `he`, `mr`, `ta`, `te`, `th`, `ur`, `ms`, `fil`, `bs`, `hr`, `sr`) من غير أي اعتماديات إضافية. تحديد اللغة بيدور الأول في `--lang`، بعد كده `LC_ALL` و`LC_MESSAGES` و`LANG`، وبيرجع لـ `en` لو مفيش.
 
 ```bash
-cloudflare-ufw-sync --lang de status
+sudo cloudflare-ufw-sync --lang de status
 LANG=fr_FR.UTF-8 cloudflare-ufw-sync --help
 ```
 
