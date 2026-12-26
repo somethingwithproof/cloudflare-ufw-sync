@@ -9,6 +9,7 @@ wire up without actually forking daemons or touching systemd. Anything that
 would poke the real system is mocked.
 """
 
+import subprocess
 from unittest.mock import MagicMock, patch
 
 from cloudflare_ufw_sync.cli import (
@@ -99,6 +100,7 @@ def test_handle_status_counts_rules(mock_ufw_cls):
     """
     mock_ufw = MagicMock()
     mock_ufw.get_existing_rules.return_value = {"v4": {"x"}, "v6": set()}
+    mock_ufw.errors = []
     mock_ufw_cls.return_value = mock_ufw
 
     config = Config()
@@ -107,6 +109,23 @@ def test_handle_status_counts_rules(mock_ufw_cls):
     assert rc == 0
     mock_ufw.get_existing_rules.assert_called_once()
     mock_ufw_cls.assert_called_once_with(port=8443, proto="udp", comment="CF")
+
+
+@patch("cloudflare_ufw_sync.ufw.subprocess.run")
+def test_handle_status_fails_when_ufw_cannot_be_read(mock_run, capsys):
+    """Without root, ufw refuses; that must not look like an empty firewall."""
+
+    def run(cmd, **_kwargs):
+        if cmd[0] == "ufw":
+            raise subprocess.CalledProcessError(
+                1, cmd, stderr="ERROR: You need to be root to run this script"
+            )
+        return MagicMock()
+
+    mock_run.side_effect = run
+
+    assert handle_status(Config()) == 1
+    assert capsys.readouterr().out == ""
 
 
 @patch("cloudflare_ufw_sync.cli.Path.exists", return_value=False)
