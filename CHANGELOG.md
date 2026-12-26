@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The sync now recognizes the rules it added earlier, so ranges Cloudflare no
   longer uses are removed from the firewall.
 - The `status` command counts the rules, using the configured port, protocol and
-  comment.
+  comment. It exits with status 1 when it cannot read them, for example without
+  root. Before, it showed 0 rules and reported success.
 - A rule is only reported as deleted when `ufw` deleted it.
 - An incomplete or unusable answer from Cloudflare stops the sync instead of
   removing rules. When a new rule could not be added, the old rules of the same
