@@ -159,7 +159,11 @@ def handle_status(config: Config) -> int:
         # Import locally to avoid circular imports
         from cloudflare_ufw_sync.sync import SyncService
 
-        existing_rules = SyncService(config).ufw.get_existing_rules()
+        ufw = SyncService(config).ufw
+        existing_rules = ufw.get_existing_rules()
+        if ufw.errors:
+            # The counts would read 0 although the rules are unknown.
+            raise RuntimeError(ufw.errors[0])
         print(t("status.header"))
         print(t("status.ipv4_rules", count=len(existing_rules["v4"])))
         print(t("status.ipv6_rules", count=len(existing_rules["v6"])))
