@@ -77,7 +77,7 @@ sudo cloudflare-ufw-sync sync
 sudo cloudflare-ufw-sync daemon
 
 # View current status
-cloudflare-ufw-sync status
+sudo cloudflare-ufw-sync status
 ```
 
 ### En tant que service
@@ -94,10 +94,10 @@ sudo systemctl start cloudflare-ufw-sync
 
 ## Localisation
 
-L'aide en ligne de commande, les résumés d'état et les messages d'exploitation prennent en charge 45 locales (`en`, `de`, `es`, `fr`, `it`, `pt-BR`, `nl`, `ru`, `uk`, `ja`, `ko`, `zh-CN`, `zh-TW`, `ar`, `hi`, `pl`, `tr`, `sv`, `vi`, `id`, `af-ZA`, `am-ET`, `ar-EG`, `ar-MA`, `fr-MA`, `fr-SN`, `ha-NG`, `ig-NG`, `mg-MG`, `rw-RW`, `so-SO`, `sw-KE`, `xh-ZA`, `yo-NG`, `zu-ZA`, `bn`, `fa`, `he`, `mr`, `ta`, `te`, `th`, `ur`, `ms`, `fil`) sans aucune dépendance supplémentaire. La résolution vérifie `--lang`, puis `LC_ALL`, `LC_MESSAGES` et `LANG`, avec repli sur `en`.
+L'aide en ligne de commande, les résumés d'état et les messages d'exploitation prennent en charge 48 locales (`en`, `de`, `es`, `fr`, `it`, `pt-BR`, `nl`, `ru`, `uk`, `ja`, `ko`, `zh-CN`, `zh-TW`, `ar`, `hi`, `pl`, `tr`, `sv`, `vi`, `id`, `af-ZA`, `am-ET`, `ar-EG`, `ar-MA`, `fr-MA`, `fr-SN`, `ha-NG`, `ig-NG`, `mg-MG`, `rw-RW`, `so-SO`, `sw-KE`, `xh-ZA`, `yo-NG`, `zu-ZA`, `bn`, `fa`, `he`, `mr`, `ta`, `te`, `th`, `ur`, `ms`, `fil`, `bs`, `hr`, `sr`) sans aucune dépendance supplémentaire. La résolution vérifie `--lang`, puis `LC_ALL`, `LC_MESSAGES` et `LANG`, avec repli sur `en`.
 
 ```bash
-cloudflare-ufw-sync --lang de status
+sudo cloudflare-ufw-sync --lang de status
 LANG=fr_FR.UTF-8 cloudflare-ufw-sync --help
 ```
 
