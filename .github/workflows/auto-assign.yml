@@ -19,5 +19,5 @@ jobs:
         uses: kentaro-m/auto-assign-action@0a2c53d3721e4c5cfcce6afd4014aecc337979f6 # v2.0.2
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
-          assignees: thomasvincent
-          reviewers: thomasvincent
+          assignees: somethingwithproof
+          reviewers: somethingwithproof

@@ -4,7 +4,7 @@
 repository:
   name: cloudflare-ufw-sync
   description: A tool to synchronize Cloudflare IP ranges with UFW firewall rules
-  homepage: https://github.com/thomasvincent/cloudflare-ufw-sync
+  homepage: https://github.com/somethingwithproof/cloudflare-ufw-sync
   topics: cloudflare, ufw, firewall, security, python
   private: false
   has_issues: true
@@ -64,6 +64,6 @@ branches:
 # Configure PR settings
 pullRequests:
   defaultAssignees:
-    - thomasvincent
+    - somethingwithproof
   defaultReviewers:
-    - thomasvincent
+    - somethingwithproof

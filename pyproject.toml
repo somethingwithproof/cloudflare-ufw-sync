@@ -42,8 +42,8 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/thomasvincent/cloudflare-ufw-sync"
-Repository = "https://github.com/thomasvincent/cloudflare-ufw-sync"
+Homepage = "https://github.com/somethingwithproof/cloudflare-ufw-sync"
+Repository = "https://github.com/somethingwithproof/cloudflare-ufw-sync"
 
 [project.scripts]
 cloudflare-ufw-sync = "cloudflare_ufw_sync.cli:main"

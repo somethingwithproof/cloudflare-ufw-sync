@@ -1,7 +1,7 @@
 [Unit]
 Description=Cloudflare IP Synchronization for UFW
 After=network.target
-Documentation=https://github.com/thomasvincent/cloudflare-ufw-sync
+Documentation=https://github.com/somethingwithproof/cloudflare-ufw-sync
 
 [Service]
 Type=simple
