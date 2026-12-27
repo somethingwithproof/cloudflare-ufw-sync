@@ -9,11 +9,11 @@ addAssignees: true
 
 # A list of reviewers to be added to pull requests (GitHub user name)
 reviewers:
-  - thomasvincent
+  - somethingwithproof
 
 # A list of assignees, overrides reviewers if set
 assignees:
-  - thomasvincent
+  - somethingwithproof
 
 # A number of reviewers added to the pull request
 # Set 0 to add all the reviewers (default: 0)
@@ -28,5 +28,5 @@ skipKeywords:
 skipUsers:
   - dependabot[bot]
 
-# Set to true to assign PR author as the assignee (in addition to thomasvincent)
+# Set to true to assign PR author as the assignee (in addition to somethingwithproof)
 addAssigneesAuthor: true

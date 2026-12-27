@@ -32,7 +32,7 @@ setup(
     description="Enterprise-grade Cloudflare IP synchronization for UFW",
     long_description=long_description,
     long_description_content_type="text/markdown",
-    url="https://github.com/thomasvincent/cloudflare-ufw-sync",
+    url="https://github.com/somethingwithproof/cloudflare-ufw-sync",
     packages=find_packages(where="src"),
     package_dir={"": "src"},
     classifiers=[

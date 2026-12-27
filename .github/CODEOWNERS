@@ -1,15 +1,15 @@
 # These owners will be the default owners for everything in the repo
-* @thomasvincent
+* @somethingwithproof
 
 # Python source files
-*.py @thomasvincent
+*.py @somethingwithproof
 
 # CI/CD workflows
-/.github/workflows/ @thomasvincent
+/.github/workflows/ @somethingwithproof
 
 # Documentation
-/docs/ @thomasvincent
-*.md @thomasvincent
+/docs/ @somethingwithproof
+*.md @somethingwithproof
 
 # Tests
-/tests/ @thomasvincent
+/tests/ @somethingwithproof
